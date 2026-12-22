@@ -59,6 +59,18 @@ describe("stripEmojis", () => {
   it("handles unicode text with emojis", () => {
     expect(stripEmojis("Hola 🌍 mundo")).toBe("Hola  mundo")
   })
+
+  it("keeps CJK, kana, Hangul and braille text", () => {
+    expect(stripEmojis("負125港元")).toBe("負125港元")
+    expect(stripEmojis("僅限續期申請")).toBe("僅限續期申請")
+    expect(stripEmojis("気温はマイナス5度")).toBe("気温はマイナス5度")
+    expect(stripEmojis("기온은 영하 5도")).toBe("기온은 영하 5도")
+    expect(stripEmojis("⠁⠂")).toBe("⠁⠂")
+  })
+
+  it("removes emoji without dropping the surrounding CJK text", () => {
+    expect(stripEmojis("中文😀本期")).toBe("中文本期")
+  })
 })
 
 // ---------------------------------------------------------------------------
