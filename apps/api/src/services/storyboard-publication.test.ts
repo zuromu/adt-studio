@@ -121,6 +121,23 @@ it.each(["direct", "targeted", "http"])("refuses lost history objects before %s 
   expect(snapshot()).toEqual(before)
 })
 
+
+it("clears a skipped page when it is re-rendered by hand", async () => {
+  fs.writeFileSync(configPath, config)
+  const s = store()
+  try {
+    s.putNodeData("page-skips", "book", { pageIds: ["p2"] })
+  } finally { s.close() }
+
+  await reRenderPages([{ ...options(), label, pageId: "p2" }])
+
+  const after = store()
+  try {
+    expect(after.getLatestNodeData("web-rendering", "p2")).toBeTruthy()
+    const skips = after.getLatestNodeData("page-skips", "book")?.data as { pageIds: string[] } | undefined
+    expect(skips?.pageIds ?? []).not.toContain("p2")
+  } finally { after.close() }
+})
 it("rechecks lost history objects when queued Storyboard work reaches admission", async () => {
   fs.writeFileSync(configPath, config)
   const bus = createBookEventBus(), decisions = createPageErrorDecisions(bus)

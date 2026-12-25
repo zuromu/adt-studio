@@ -1,5 +1,6 @@
 import { isFixedLayoutBook } from "@adt/pipeline"
 import { HTTPException } from "hono/http-exception"
+import { readSkippedPageIds, writeSkippedPageIds } from "./page-skips.js"
 import { renderedSectionId, resolveRenderedSection, withLegacyRenderingOwnership } from "@adt/pipeline"
 import { withBookWriter, resolveBookPaths } from "@adt/storage"
 import {
@@ -180,6 +181,13 @@ export async function reRenderPage(options: ReRenderOptions): Promise<ReRenderRe
   return (await reRenderPages([options]))[0]
 }
 
+function clearReRenderedSkips(storage: ReturnType<typeof createBookStorage>, pageIds: string[]): void {
+  const rendered = new Set(pageIds)
+  const skipped = readSkippedPageIds(storage)
+  if (!skipped.some((id) => rendered.has(id))) return
+  writeSkippedPageIds(storage, skipped.filter((id) => !rendered.has(id)))
+}
+
 export async function reRenderPages(options: ReRenderOptions[]): Promise<ReRenderResult[]> {
   if (!options.length) return []
   const { label, booksDir, configPath } = options[0]
@@ -206,6 +214,7 @@ export async function reRenderPages(options: ReRenderOptions[]): Promise<ReRende
           onUnavailable: (id) => unavailable.push(id),
         })
         publication.publish()
+        clearReRenderedSkips(storage, pageIds.filter((id) => !unavailable.includes(id)))
         if (unavailable.length) throw new SectioningSafetyError("STORYBOARD_PAGE_INPUT_MISSING", missingStoryboardInputMessage(unavailable))
         return pageIds.map((pageId) => {
           const row = storage.getLatestNodeData("web-rendering", pageId)!
@@ -213,10 +222,12 @@ export async function reRenderPages(options: ReRenderOptions[]): Promise<ReRende
         })
       }
       const unavailable: string[] = []
+      const renderedPageIds: string[] = []
       for (const item of options) {
         try {
           const renderedIds = await reRenderAdmittedPage(item, publication)
           publication.publishPage(item.pageId, renderedIds)
+          renderedPageIds.push(item.pageId)
         } catch (error) {
           if (!(error instanceof SectioningSafetyError) || error.code !== "STORYBOARD_PAGE_INPUT_MISSING") throw error
           publication.discardPage(item.pageId)
@@ -224,6 +235,7 @@ export async function reRenderPages(options: ReRenderOptions[]): Promise<ReRende
         }
       }
       publication.publish()
+      clearReRenderedSkips(storage, renderedPageIds)
       if (unavailable.length) throw new SectioningSafetyError("STORYBOARD_PAGE_INPUT_MISSING", missingStoryboardInputMessage(unavailable))
       return options.map((item) => {
         const row = storage.getLatestNodeData("web-rendering", item.pageId)!
